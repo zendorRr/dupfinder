@@ -87,3 +87,40 @@ def test_cli_reports_no_duplicates(tmp_path, capsys):
 def test_cli_rejects_missing_folder(tmp_path):
     with pytest.raises(SystemExit):
         main([str(tmp_path / "nope")])
+
+
+def test_exclude_folder_by_name(tmp_path):
+    write(tmp_path / "a.txt", b"hello")
+    write(tmp_path / ".git" / "copy.txt", b"hello")
+    assert len(find_duplicates(tmp_path)) == 1
+    assert find_duplicates(tmp_path, exclude=[".git"]) == []
+
+
+def test_exclude_files_by_pattern(tmp_path):
+    write(tmp_path / "a.tmp", b"hello")
+    write(tmp_path / "b.tmp", b"hello")
+    write(tmp_path / "c.txt", b"hello")
+    groups = find_duplicates(tmp_path, exclude=["*.tmp"])
+    assert groups == []
+
+
+def test_extension_filter_is_case_insensitive_and_dot_optional(tmp_path):
+    write(tmp_path / "a.JPG", b"photo")
+    write(tmp_path / "b.jpg", b"photo")
+    write(tmp_path / "c.txt", b"photo")
+    write(tmp_path / "d.txt", b"photo")
+    only_jpg = find_duplicates(tmp_path, extensions=["jpg"])
+    assert len(only_jpg) == 1 and len(only_jpg[0]["paths"]) == 2
+    only_txt = find_duplicates(tmp_path, extensions=[".TXT"])
+    assert len(only_txt) == 1 and len(only_txt[0]["paths"]) == 2
+    assert len(find_duplicates(tmp_path)[0]["paths"]) == 4
+
+
+def test_cli_exclude_and_ext_flags(tmp_path, capsys):
+    write(tmp_path / "a.txt", b"hello")
+    write(tmp_path / "skip" / "b.txt", b"hello")
+    write(tmp_path / "c.jpg", b"hello")
+    main([str(tmp_path), "--exclude", "skip"])
+    assert "2 copies" in capsys.readouterr().out
+    main([str(tmp_path), "--ext", "png"])
+    assert "No duplicates found." in capsys.readouterr().out
