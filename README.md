@@ -12,6 +12,8 @@ dependencies, just Python 3.8+.
 python dupfinder.py ~/Downloads
 python dupfinder.py ~/Downloads --min-size 1048576   # ignore files under 1 MB
 python dupfinder.py ~/Downloads --json               # machine-readable output
+python dupfinder.py ~/code --exclude .git --exclude node_modules
+python dupfinder.py ~/Pictures --ext jpg --ext png   # only compare photos
 ```
 
 Example output:
@@ -33,6 +35,8 @@ Group 2: 2 copies x 13 B (wasted 13 B)
 |---|---|---|
 | `path` | Folder to scan (subfolders included) | required |
 | `--min-size` | Ignore files smaller than this many bytes | 1 (skips empty files) |
+| `--exclude PATTERN` | Skip files and folders whose name matches a glob (repeatable). Matching folders are not entered | none |
+| `--ext EXT` | Only check files with this extension, case-insensitive, dot optional (repeatable) | all files |
 | `--json` | Print the result as JSON | off |
 
 ## How it works
