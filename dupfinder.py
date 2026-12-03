@@ -6,6 +6,7 @@ Files are grouped by size first, then by SHA-256 hash, so only files that
 could really be identical are read in full.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -33,15 +34,35 @@ def hash_file(path):
     return digest.hexdigest()
 
 
-def find_duplicates(root, min_size=1):
+def _matches(name, patterns):
+    return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
+
+
+def _normalize_extensions(extensions):
+    """['JPG', '.png'] -> {'.jpg', '.png'}; None or empty means every file."""
+    if not extensions:
+        return None
+    return {"." + e.lower().lstrip(".") for e in extensions}
+
+
+def find_duplicates(root, min_size=1, exclude=(), extensions=None):
     """Return a list of groups. Each group is a dict with the file size and the
     paths of identical files. Sorted by wasted space, biggest first.
 
+    exclude: glob patterns matched against file and folder names (e.g. ".git",
+    "node_modules", "*.tmp"); matching folders are not entered at all.
+    extensions: only consider files with these extensions (case-insensitive).
     Symlinks are skipped, and files that cannot be read are ignored.
     """
+    allowed = _normalize_extensions(extensions)
     by_size = defaultdict(list)
-    for folder, _dirs, files in os.walk(root):
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not _matches(d, exclude)]
         for name in files:
+            if _matches(name, exclude):
+                continue
+            if allowed and os.path.splitext(name)[1].lower() not in allowed:
+                continue
             path = os.path.join(folder, name)
             if os.path.islink(path):
                 continue
@@ -97,12 +118,16 @@ def main(argv=None):
     parser.add_argument("path", help="folder to scan")
     parser.add_argument("--min-size", type=int, default=1,
                         help="ignore files smaller than this many bytes (default 1, skips empty files)")
+    parser.add_argument("--exclude", action="append", default=[], metavar="PATTERN",
+                        help="skip files and folders matching this glob, repeatable (e.g. --exclude .git)")
+    parser.add_argument("--ext", action="append", default=[], metavar="EXT",
+                        help="only check files with this extension, repeatable (e.g. --ext jpg --ext png)")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
 
     if not os.path.isdir(args.path):
         parser.error(f"not a folder: {args.path}")
-    groups = find_duplicates(args.path, args.min_size)
+    groups = find_duplicates(args.path, args.min_size, args.exclude, args.ext)
     if args.json:
         print(json.dumps(groups, indent=2))
     else:
